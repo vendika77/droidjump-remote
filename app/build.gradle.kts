@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "io.github.vendika77.droidjump"
     compileSdk = 36
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "io.github.vendika77.droidjump"
@@ -19,8 +20,9 @@ android {
     }
 
     sourceSets.getByName("main") {
-        jniLibs.srcDir(layout.buildDirectory.dir("generated/rdpNative/jniLibs"))
-        assets.srcDir(layout.buildDirectory.dir("generated/rdpNative/assets"))
+        // Native build runs before Gradle; register concrete paths, not Providers.
+        jniLibs.directories.add(layout.buildDirectory.dir("generated/rdpNative/jniLibs").get().asFile.absolutePath)
+        assets.directories.add(layout.buildDirectory.dir("generated/rdpNative/assets").get().asFile.absolutePath)
     }
     buildTypes {
         release {
@@ -44,7 +46,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
-val verifyNativeInputs by tasks.registering {
+val verifyNativeInputs = tasks.register("verifyNativeInputs") {
     doLast {
         val abi = providers.gradleProperty("rdpAbi").getOrElse("arm64-v8a")
         require(abi == "arm64-v8a" || abi == "x86_64") { "Unsupported RDP ABI" }
@@ -54,4 +56,4 @@ val verifyNativeInputs by tasks.registering {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(verifyNativeInputs) }
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyNativeInputs) }

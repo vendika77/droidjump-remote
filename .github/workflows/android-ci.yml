@@ -45,10 +45,12 @@ jobs:
           fi
           test -f "$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake"
           test -x "$ANDROID_HOME/cmake/$CMAKE_VERSION/bin/cmake"
+      - name: Validate Gradle configuration before native compilation
+        run: gradle --no-daemon --stacktrace :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --dry-run
       - name: Build FreeRDP and JNI for ARM64 from pinned source
         run: bash scripts/build-native.sh arm64-v8a
       - name: Build and test
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+        run: gradle --no-daemon --stacktrace :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
       - name: Verify packaged ABI and real native linkage
         run: |
           source native/freerdp.lock
