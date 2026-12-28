@@ -55,6 +55,20 @@ jobs:
         run: |
           source native/freerdp.lock
           python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk arm64-v8a "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$ANDROID_HOME/build-tools/36.0.0/aapt"
+      - name: Verify TLS JVM test evidence and APK signature
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path("app/build/test-results/testDebugUnitTest").glob("*TlsCertificateVerifierTest.xml"))
+          assert len(reports) == 1, reports
+          suite = ET.parse(reports[0]).getroot()
+          assert int(suite.attrib["tests"]) >= 9, suite.attrib
+          assert all(int(suite.attrib.get(key, "0")) == 0 for key in ("failures", "errors", "skipped")), suite.attrib
+          print("Verified TLS JVM test evidence:", suite.attrib)
+          PY
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/app-debug.apk.sha256
       - name: Upload native provenance and instrumentation APK
         uses: actions/upload-artifact@v4
         with:
@@ -64,6 +78,7 @@ jobs:
             build/native/arm64-v8a/libraries.sha256
             app/build/outputs/apk/androidTest/debug/*.apk
             app/build/test-results/testDebugUnitTest/*.xml
+            app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
       - name: Upload debug APK
         if: success()

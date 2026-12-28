@@ -67,3 +67,124 @@ Java_io_github_vendika77_droidjump_NativeRdp_nativeProbe(JNIEnv* env, jclass cla
     freerdp_free(instance);
     return result;
 }
+
+/* Offline harness only: JNIEnv and local refs are valid on this one calling thread.
+ * Never use this context in freerdp_connect or a worker thread. No cache/write/override.
+ * A real session requires independent endpoint binding and lifecycle/cache review. */
+typedef struct
+{
+    rdpContext context;
+    JNIEnv* env;
+    jclass verifier;
+    jmethodID verify;
+    const char* expected_host;
+    UINT16 expected_port;
+} OfflineContext;
+
+static int verify_x509_offline(freerdp* instance, const BYTE* data, size_t length,
+                              const char* host, UINT16 port, DWORD flags)
+{
+    if (!instance || !instance->context || !data || length == 0 || length > 262144 ||
+        !host || flags != VERIFY_CERT_FLAG_NONE)
+        return 0;
+    OfflineContext* ctx = (OfflineContext*)instance->context;
+    if (!ctx->env || !ctx->verifier || !ctx->verify || !ctx->expected_host ||
+        strcmp(host, ctx->expected_host) != 0 || port != ctx->expected_port)
+        return 0;
+    JNIEnv* env = ctx->env;
+    jbyteArray pem = (*env)->NewByteArray(env, (jsize)length);
+    if (!pem || (*env)->ExceptionCheck(env))
+        goto reject;
+    (*env)->SetByteArrayRegion(env, pem, 0, (jsize)length, (const jbyte*)data);
+    if ((*env)->ExceptionCheck(env))
+        goto reject;
+    jstring name = (*env)->NewStringUTF(env, ctx->expected_host);
+    if (!name || (*env)->ExceptionCheck(env))
+        goto reject;
+    jboolean ok = (*env)->CallStaticBooleanMethod(env, ctx->verifier, ctx->verify, pem, name);
+    if ((*env)->ExceptionCheck(env))
+        goto reject;
+    (*env)->DeleteLocalRef(env, name);
+    (*env)->DeleteLocalRef(env, pem);
+    return ok == JNI_TRUE ? 2 : 0;
+reject:
+    if ((*env)->ExceptionCheck(env))
+        (*env)->ExceptionClear(env);
+    if (pem)
+        (*env)->DeleteLocalRef(env, pem);
+    return 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_io_github_vendika77_droidjump_NativeRdp_nativeVerifyCertificateOffline(
+    JNIEnv* env, jclass clazz, jbyteArray pem, jstring expected, jint expected_port,
+    jstring peer, jint peer_port, jint flags)
+{
+    (void)clazz;
+    if (!pem || !expected || !peer || expected_port < 1 || expected_port > 65535 ||
+        peer_port < 1 || peer_port > 65535 || flags != 0)
+        return JNI_FALSE;
+    jsize length = (*env)->GetArrayLength(env, pem);
+    if (length <= 0 || length > 262144 ||
+        (*env)->GetStringUTFLength(env, expected) > 253 ||
+        (*env)->GetStringUTFLength(env, peer) > 253)
+        return JNI_FALSE;
+    jboolean result = JNI_FALSE;
+    const char* expected_host = NULL;
+    const char* peer_host = NULL;
+    jbyte* bytes = NULL;
+    freerdp* instance = NULL;
+    BOOL context_ready = FALSE;
+    jclass verifier = (*env)->FindClass(env, "io/github/vendika77/droidjump/AndroidTlsVerifier");
+    if (!verifier || (*env)->ExceptionCheck(env))
+        goto cleanup;
+    jmethodID method = (*env)->GetStaticMethodID(env, verifier, "verify", "([BLjava/lang/String;)Z");
+    if (!method || (*env)->ExceptionCheck(env))
+        goto cleanup;
+    expected_host = (*env)->GetStringUTFChars(env, expected, NULL);
+    if (!expected_host || (*env)->ExceptionCheck(env))
+        goto cleanup;
+    peer_host = (*env)->GetStringUTFChars(env, peer, NULL);
+    if (!peer_host || (*env)->ExceptionCheck(env))
+        goto cleanup;
+    bytes = (*env)->GetByteArrayElements(env, pem, NULL);
+    if (!bytes || (*env)->ExceptionCheck(env))
+        goto cleanup;
+    instance = freerdp_new();
+    if (!instance)
+        goto cleanup;
+    instance->ContextSize = sizeof(OfflineContext);
+    if (!freerdp_context_new(instance))
+        goto cleanup;
+    context_ready = TRUE;
+    if (!configure_closed_policy(instance) || !policy_self_test(instance))
+        goto cleanup;
+    OfflineContext* ctx = (OfflineContext*)instance->context;
+    ctx->env = env;
+    ctx->verifier = verifier;
+    ctx->verify = method;
+    ctx->expected_host = expected_host;
+    ctx->expected_port = (UINT16)expected_port;
+    instance->VerifyX509Certificate = verify_x509_offline;
+    result = instance->VerifyX509Certificate(instance, (const BYTE*)bytes, (size_t)length,
+                peer_host, (UINT16)peer_port, (DWORD)flags) == 2 ? JNI_TRUE : JNI_FALSE;
+    instance->VerifyX509Certificate = reject_x509;
+cleanup:
+    if (context_ready)
+        freerdp_context_free(instance);
+    if (instance)
+        freerdp_free(instance);
+    if (bytes)
+        (*env)->ReleaseByteArrayElements(env, pem, bytes, JNI_ABORT);
+    if (peer_host)
+        (*env)->ReleaseStringUTFChars(env, peer, peer_host);
+    if (expected_host)
+        (*env)->ReleaseStringUTFChars(env, expected, expected_host);
+    if (verifier)
+        (*env)->DeleteLocalRef(env, verifier);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        return JNI_FALSE;
+    }
+    return result;
+}

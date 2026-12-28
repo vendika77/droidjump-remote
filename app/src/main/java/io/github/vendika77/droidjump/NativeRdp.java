@@ -16,5 +16,18 @@ public final class NativeRdp {
         }
     }
 
+    /** Offline callback harness, not a connection API. The peer identity is simulated by tests. */
+    static boolean verifyCertificateOffline(byte[] pem, String expectedHost, int expectedPort,
+                                            String peerHost, int peerPort, int flags) {
+        try {
+            System.loadLibrary("droidjump_rdp");
+            return nativeVerifyCertificateOffline(pem, expectedHost, expectedPort, peerHost, peerPort, flags);
+        } catch (LinkageError | SecurityException failure) {
+            return false;
+        }
+    }
+
+    private static native boolean nativeVerifyCertificateOffline(byte[] pem, String expectedHost,
+            int expectedPort, String peerHost, int peerPort, int flags);
     private static native String nativeProbe();
 }

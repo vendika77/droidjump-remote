@@ -29,9 +29,12 @@ with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as temp:
         assert needed <= names | system, (name, needed - names - system)
         if p.name == "libdroidjump_rdp.so":
             assert "libfreerdp3.so" in needed, needed
-            assert "Java_io_github_vendika77_droidjump_NativeRdp_nativeProbe" in command(readelf, "--dyn-syms", "--wide", str(p))
+            symbols = command(readelf, "--dyn-syms", "--wide", str(p))
+            for symbol in ("nativeProbe", "nativeVerifyCertificateOffline"):
+                assert "Java_io_github_vendika77_droidjump_NativeRdp_" + symbol in symbols, symbol
     for license in ("FreeRDP.txt", "OpenSSL.txt", "uriparser.txt", "native-provenance.txt"):
         assert f"assets/licenses/{license}" in z.namelist(), license
+    assert not any(n.startswith("assets/tls/") or n.endswith("root.pem") for n in z.namelist()), "Test trust fixture packaged"
 permissions = command(aapt, "dump", "permissions", apk)
 assert "android.permission.INTERNET" not in permissions, permissions
 print(f"Verified {len(names)} {abi} ELF libraries, JNI symbol, dependencies and offline manifest.")
