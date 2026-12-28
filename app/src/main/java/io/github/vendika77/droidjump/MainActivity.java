@@ -21,7 +21,7 @@ public final class MainActivity extends Activity {
         title.setTextColor(Color.WHITE);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView subtitle = new TextView(this);
-        subtitle.setText("Stage 1: Android project foundation\nRDP connection is not implemented yet.");
+        subtitle.setText("Checking local engine…\nNetwork sessions are disabled.");
         subtitle.setTextColor(Color.LTGRAY);
         subtitle.setTextSize(16);
         subtitle.setPadding(0, 30, 0, 0);
@@ -29,5 +29,14 @@ public final class MainActivity extends Activity {
         root.addView(title);
         root.addView(subtitle);
         setContentView(root);
+        new Thread(() -> {
+            String version = NativeRdp.probe();
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                subtitle.setText(version == null
+                    ? "Native diagnostic failed or unavailable.\nNetwork sessions are disabled."
+                    : "FreeRDP " + version + " · local native diagnostic passed\nNetwork sessions are disabled.");
+            });
+        }, "rdp-diagnostic").start();
     }
 }

@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java 17
@@ -33,13 +33,33 @@ jobs:
           "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0"
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+      - name: Install pinned native toolchain
+        run: |
+          source native/freerdp.lock
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+      - name: Build FreeRDP and JNI for ARM64 from pinned source
+        run: bash scripts/build-native.sh arm64-v8a
       - name: Build and test
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+      - name: Verify packaged ABI and real native linkage
+        run: |
+          source native/freerdp.lock
+          python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk arm64-v8a "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$ANDROID_HOME/build-tools/36.0.0/aapt"
+      - name: Upload native provenance and instrumentation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidjump-native-verification
+          path: |
+            native/freerdp.lock
+            build/native/arm64-v8a/libraries.sha256
+            app/build/outputs/apk/androidTest/debug/*.apk
+            app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: error
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: droidjump-stage1-debug-apk
+          name: droidjump-stage2-arm64-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

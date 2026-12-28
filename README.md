@@ -1,21 +1,22 @@
 # DroidJump Remote
 
-Open-source Android tablet remote desktop client. **Status: Stage 1 foundation; no RDP session implementation yet.**
+Open-source Android tablet remote desktop client. **Status: Stage 2 experimental native integration; network sessions are disabled.**
 
 ## Scope
 
 - Native Android app, offline-first connection profile management.
-- Future RDP compatibility through a reviewed FreeRDP Android integration.
+- FreeRDP source-built JNI diagnostic (offline); operational RDP sessions pending.
 - Import `.rdp` configuration (planned, not yet enabled).
 - Android tablet layouts and optional future E-Ink UX.
 - No telemetry, ads, or proprietary Jump Desktop code.
 
 ## Build
 
-This initial project targets Android 10+ (API 29). Open with Android Studio and sync Gradle. To build from command line with a locally installed Gradle 9.6 distribution:
+This initial project targets Android 10+ (API 29). Install SDK API 36, NDK 29.0.13113456, CMake 4.1.2 and JDK 17; run native build before Android Studio build. To build from command line with a locally installed Gradle 9.6 distribution:
 
 ```sh
-gradle :app:assembleDebug
+bash scripts/build-native.sh arm64-v8a
+gradle :app:assembleDebug :app:testDebugUnitTest
 ```
 
 The repository does not yet contain an independently verified Gradle wrapper. CI installs a pinned distribution via the official Gradle action. Do not claim a working APK until GitHub Actions completes successfully.
@@ -44,3 +45,5 @@ See [architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md), and [testi
 ## License
 
 Apache-2.0. Third-party dependencies must retain their respective notices and licenses.
+
+See [FreeRDP audit](docs/FREERDP-AUDIT.md) for current security and provenance limits.

@@ -5,12 +5,13 @@
 - [x] Android skeleton and initial UI
 - [x] Documentation, ignore rules and licensing
 - [x] Basic CI configuration (success to be verified from Actions)
-- [ ] Verify green Android build and tests in GitHub Actions
+- [x] Verify green Android build and tests in GitHub Actions (Stage 1 runs #8/#9)
 - [ ] Review branch protection and PR checks
 
 ## Stage 2: Connection engine
-- Audit FreeRDP revision, artifacts, license, CVEs and integrity
-- Implement safe native integration; TLS verification mandatory
+- [x] Initial FreeRDP revision, license, advisory and integrity review; complete SBOM pending
+- [x] Native source-build and fail-closed JNI diagnostic implemented; verify CI and device execution
+- [ ] Implement/test full PKI and endpoint identity verification before any network permission
 - Add RDP profile parser and unit fixtures without secrets
 - Authorized Windows/RDS connection tests
 

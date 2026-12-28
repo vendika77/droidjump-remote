@@ -14,3 +14,12 @@ The build artifact is an unsigned-for-distribution debug APK. It is not an RDP c
 - RD Gateway, clipboard and E-Ink performance testing
 
 Do not mark these as passed without logged evidence. Before release, add real unit tests around RDP parsing and certificate validation; the bootstrap unit test only checks test harness execution.
+
+## Stage 2
+CI builds pinned upstream native libraries and custom JNI for ARM64, builds debug APK and instrumented test APK, runs JVM tests and verifies APK ELF architecture, JNI export, dependency closure, packaged license files and no INTERNET permission. A green build is **not** proof the native diagnostic ran.
+
+On an authorized ARM64 Android 29+ device, install app-debug.apk plus app-debug-androidTest.apk, then run:
+```sh
+adb shell am instrument -w io.github.vendika77.droidjump.test/androidx.test.runner.AndroidJUnitRunner
+```
+The instrumentation test repeats real FreeRDP context allocation, policy readback and fail-closed callback checks. No remote connection is attempted. Device execution, PKI positive/negative tests, real RDS negotiation and rendering remain pending until actual evidence. Debug APK is not a stable release.
