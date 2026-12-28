@@ -12,7 +12,7 @@ Open-source Android tablet remote desktop client. **Status: Stage 2 experimental
 
 ## Build
 
-This initial project targets Android 10+ (API 29). Install SDK API 36, NDK 29.0.13113456, CMake 4.1.2 and JDK 17; run native build before Android Studio build. To build from command line with a locally installed Gradle 9.6 distribution:
+This initial project targets Android 10+ (API 29). Install SDK API 36, NDK 29.0.14206865, CMake 4.1.2 and JDK 17; run native build before Android Studio build. To build from command line with a locally installed Gradle 9.6 distribution:
 
 ```sh
 bash scripts/build-native.sh arm64-v8a

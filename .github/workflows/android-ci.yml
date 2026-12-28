@@ -36,7 +36,15 @@ jobs:
       - name: Install pinned native toolchain
         run: |
           source native/freerdp.lock
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -f "$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake" ]]; then
+            "$sdkmanager" --sdk_root="$ANDROID_HOME" "ndk;$NDK_VERSION"
+          fi
+          if [[ ! -x "$ANDROID_HOME/cmake/$CMAKE_VERSION/bin/cmake" ]]; then
+            "$sdkmanager" --sdk_root="$ANDROID_HOME" "cmake;$CMAKE_VERSION"
+          fi
+          test -f "$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake"
+          test -x "$ANDROID_HOME/cmake/$CMAKE_VERSION/bin/cmake"
       - name: Build FreeRDP and JNI for ARM64 from pinned source
         run: bash scripts/build-native.sh arm64-v8a
       - name: Build and test
