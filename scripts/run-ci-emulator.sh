@@ -21,22 +21,35 @@ image="system-images;android-35;google_apis;x86_64"
 ldd "$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64" > "$out/emulator-host-libraries.txt" 2>&1 || true
 "$emu" -version 2>&1 | tee "$out/emulator-version.txt"
 "$emu" -accel-check | tee "$out/acceleration.txt"
-printf 'no\n' | "$avdmanager" create avd --force --name droidjump-ci --package "$image"
+# Both tools must share an explicit Android user and AVD home.
+export ANDROID_USER_HOME="${RUNNER_TEMP:?}/droidjump-android-user"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+printf 'no\n' | "$avdmanager" create avd --force --name droidjump-ci --package "$image" \
+  --path "$ANDROID_AVD_HOME/droidjump-ci.avd" --device pixel_2
+test -f "$ANDROID_AVD_HOME/droidjump-ci.avd/config.ini"
+# Some cmdline-tools versions create the index under a different Android home.
+# Use the validated absolute AVD directory for the launcher's index.
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' \
+  "$ANDROID_AVD_HOME/droidjump-ci.avd" > "$ANDROID_AVD_HOME/droidjump-ci.ini"
+"$emu" -list-avds | tee "$out/avds.txt"
+grep -qx droidjump-ci "$out/avds.txt"
 "$adb" start-server
 "$emu" -avd droidjump-ci -port 5554 -no-window -no-audio -no-boot-anim \
   -no-snapshot -gpu swiftshader_indirect -accel on -camera-back none -camera-front none \
   > "$out/emulator.log" 2>&1 &
 pid=$!
 cleanup() {
-  "$adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true
+  status=$?
+  if [[ "$status" != 0 ]]; then tail -100 "$out/emulator.log" >&2 || true; fi
+  timeout 10 "$adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true
   kill "$pid" 2>/dev/null || true
 }
 trap cleanup EXIT
-timeout 300 "$adb" -s emulator-5554 wait-for-device
 booted=false
 for i in $(seq 1 60); do
   kill -0 "$pid"
-  if [[ "$(timeout 10 "$adb" -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then
+  if [[ "$(timeout 10 "$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
     booted=true; break
   fi
   sleep 5
