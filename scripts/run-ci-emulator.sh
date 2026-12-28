@@ -9,12 +9,17 @@ adb="$sdk/platform-tools/adb"
 out=build/runtime-evidence
 mkdir -p "$out"
 test -c /dev/kvm
+# Ubuntu 24.04 runner may not include the emulator host runtime libraries.
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends libpulse0 libasound2t64 libgl1 libegl1 libnss3 libxkbcommon0 libxcb-cursor0
 # Dedicated ephemeral GitHub-hosted runner; grant only the current CI user.
 sudo chown "$(id -u):$(id -g)" /dev/kvm
 sudo chmod u+rw /dev/kvm
 image="system-images;android-35;google_apis;x86_64"
 "$sdkmanager" --sdk_root="$sdk" "emulator" "platform-tools" "$image"
-"$emu" -version | tee "$out/emulator-version.txt"
+ldd "$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64" | tee "$out/emulator-host-libraries.txt"
+if grep -q "not found" "$out/emulator-host-libraries.txt"; then exit 1; fi
+"$emu" -version 2>&1 | tee "$out/emulator-version.txt"
 "$emu" -accel-check | tee "$out/acceleration.txt"
 printf 'no\n' | "$avdmanager" create avd --force --name droidjump-ci --package "$image"
 "$adb" start-server
