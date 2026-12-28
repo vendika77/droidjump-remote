@@ -79,6 +79,8 @@ typedef struct
     jmethodID verify;
     const char* expected_host;
     UINT16 expected_port;
+    BOOL endpoint_checked;
+    BOOL verifier_returned;
 } OfflineContext;
 
 static int verify_x509_offline(freerdp* instance, const BYTE* data, size_t length,
@@ -91,6 +93,7 @@ static int verify_x509_offline(freerdp* instance, const BYTE* data, size_t lengt
     if (!ctx->env || !ctx->verifier || !ctx->verify || !ctx->expected_host ||
         strcmp(host, ctx->expected_host) != 0 || port != ctx->expected_port)
         return 0;
+    ctx->endpoint_checked = TRUE;
     JNIEnv* env = ctx->env;
     jbyteArray pem = (*env)->NewByteArray(env, (jsize)length);
     if (!pem || (*env)->ExceptionCheck(env))
@@ -104,6 +107,7 @@ static int verify_x509_offline(freerdp* instance, const BYTE* data, size_t lengt
     jboolean ok = (*env)->CallStaticBooleanMethod(env, ctx->verifier, ctx->verify, pem, name);
     if ((*env)->ExceptionCheck(env))
         goto reject;
+    ctx->verifier_returned = TRUE;
     (*env)->DeleteLocalRef(env, name);
     (*env)->DeleteLocalRef(env, pem);
     return ok == JNI_TRUE ? 2 : 0;
@@ -115,7 +119,9 @@ reject:
     return 0;
 }
 
-JNIEXPORT jboolean JNICALL
+/* Diagnostics: -1 harness error, 0 precheck rejected, 1 Java rejected, 2 Java accepted.
+ * Only 2 is accepted by the Java boolean wrapper. No session or network access. */
+JNIEXPORT jint JNICALL
 Java_io_github_vendika77_droidjump_NativeRdp_nativeVerifyCertificateOffline(
     JNIEnv* env, jclass clazz, jbyteArray pem, jstring expected, jint expected_port,
     jstring peer, jint peer_port, jint flags)
@@ -123,13 +129,13 @@ Java_io_github_vendika77_droidjump_NativeRdp_nativeVerifyCertificateOffline(
     (void)clazz;
     if (!pem || !expected || !peer || expected_port < 1 || expected_port > 65535 ||
         peer_port < 1 || peer_port > 65535 || flags != 0)
-        return JNI_FALSE;
+        return 0;
     jsize length = (*env)->GetArrayLength(env, pem);
     if (length <= 0 || length > 262144 ||
         (*env)->GetStringUTFLength(env, expected) > 253 ||
         (*env)->GetStringUTFLength(env, peer) > 253)
-        return JNI_FALSE;
-    jboolean result = JNI_FALSE;
+        return 0;
+    jint result = -1;
     const char* expected_host = NULL;
     const char* peer_host = NULL;
     jbyte* bytes = NULL;
@@ -165,9 +171,15 @@ Java_io_github_vendika77_droidjump_NativeRdp_nativeVerifyCertificateOffline(
     ctx->verify = method;
     ctx->expected_host = expected_host;
     ctx->expected_port = (UINT16)expected_port;
+    ctx->endpoint_checked = FALSE;
+    ctx->verifier_returned = FALSE;
     instance->VerifyX509Certificate = verify_x509_offline;
-    result = instance->VerifyX509Certificate(instance, (const BYTE*)bytes, (size_t)length,
-                peer_host, (UINT16)peer_port, (DWORD)flags) == 2 ? JNI_TRUE : JNI_FALSE;
+    const int decision = instance->VerifyX509Certificate(instance, (const BYTE*)bytes, (size_t)length,
+                peer_host, (UINT16)peer_port, (DWORD)flags);
+    if (ctx->verifier_returned)
+        result = decision == 2 ? 2 : 1;
+    else if (!ctx->endpoint_checked)
+        result = 0;
     instance->VerifyX509Certificate = reject_x509;
 cleanup:
     if (context_ready)
@@ -184,7 +196,7 @@ cleanup:
         (*env)->DeleteLocalRef(env, verifier);
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionClear(env);
-        return JNI_FALSE;
+        return -1;
     }
     return result;
 }

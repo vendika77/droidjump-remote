@@ -16,13 +16,13 @@ public final class NativeRdpTest {
     }
     @Test public void rejectsMalformedAndUnboundOfflineCallbacks() {
         byte[] invalid = { 0x30, 0x00 };
-        assertFalse(NativeRdp.verifyCertificateOffline(invalid, "example.invalid", 3389,
+        assertEquals(1, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
                 "example.invalid", 3389, 0));
-        assertFalse(NativeRdp.verifyCertificateOffline(invalid, "example.invalid", 3389,
+        assertEquals(0, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
                 "wrong.invalid", 3389, 0));
-        assertFalse(NativeRdp.verifyCertificateOffline(invalid, "example.invalid", 3389,
+        assertEquals(0, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
                 "example.invalid", 443, 0));
-        assertFalse(NativeRdp.verifyCertificateOffline(invalid, "example.invalid", 3389,
+        assertEquals(0, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
                 "example.invalid", 3389, 0x20));
         assertFalse(AndroidTlsVerifier.verify(invalid, "example.invalid"));
     }
@@ -35,6 +35,7 @@ public final class NativeRdpTest {
         try (var in = assets.open("tls/root.pem")) { root = read(in); }
         String host = "rdp.example.invalid";
         assertFalse(AndroidTlsVerifier.verify(pem, host));
+        assertEquals(1, NativeRdp.certificateDiagnostic(pem, host, 3389, host, 3389, 0));
         assertFalse(NativeRdp.verifyCertificateOffline(pem, host, 3389, host, 3389, 0));
         // Isolated test trust store, not the app's system trust configuration.
         java.security.KeyStore store = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
@@ -46,8 +47,21 @@ public final class NativeRdpTest {
                 (javax.net.ssl.X509TrustManager) factory.getTrustManagers()[0]);
         assertTrue(TlsCertificateVerifier.verify(pem, host,
                 (chain, authType, name) -> { trust.checkServerTrusted(chain, authType, name); }));
+        assertTrue(TlsCertificateVerifier.verify(pem, "192.0.2.33",
+                (chain, authType, name) -> { trust.checkServerTrusted(chain, authType, name); }));
+        assertTrue(TlsCertificateVerifier.verify(pem, "2001:db8::33",
+                (chain, authType, name) -> { trust.checkServerTrusted(chain, authType, name); }));
         assertFalse(TlsCertificateVerifier.verify(pem, "wrong.example.invalid",
                 (chain, authType, name) -> { trust.checkServerTrusted(chain, authType, name); }));
+    }
+
+    @Test public void appHasNoInternetPermission() throws Exception {
+        var ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var info = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(),
+                android.content.pm.PackageManager.GET_PERMISSIONS);
+        String[] permissions = info.requestedPermissions;
+        assertFalse(permissions != null && java.util.Arrays.asList(permissions)
+                .contains(android.Manifest.permission.INTERNET));
     }
 
     private static byte[] read(java.io.InputStream in) throws java.io.IOException {

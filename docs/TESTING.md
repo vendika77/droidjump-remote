@@ -26,3 +26,13 @@ The instrumentation test repeats real FreeRDP context allocation, policy readbac
 
 ## Offline TLS verification
 JVM tests use real synthetic X.509 root/intermediate/leaf PEMs, a fixture-only Java trust store, and real chain checks, not a trust-all mock. They cover valid DNS/IP, duplicated leaf, wrong DNS/IP, untrusted/self-signed, missing intermediate, expired/not-yet-valid, client-only EKU, CN-only/wildcard, malformed oversized data and trust failure. CI asserts XML counts and no skipped/failing TLS tests; verifies APK debug signature and publishes SHA-256. Android instrumentation additionally exercises the offline JNI callback and Android platform trust with an isolated test CA (positive), and default system trust rejection (negative). Instrumentation is compiled by CI; do not claim it ran unless device logs are available. No fixture trust root in the production APK. Valid fixture dates are documented in test resources. Actual TLS negotiation, revocation, cache/session lifecycle and authorized RDP connection remain pending.
+
+## Android runtime gate
+The CI matrix builds separate ARM64 and x86_64 APKs. The x86_64 job boots an Android API 35 Google APIs emulator on Linux/KVM and installs the real matching app and test APK, runs AndroidJUnitRunner through adb, saves ABI/API and APK SHA-256, and verifies four named test start/pass records plus final successful instrumentation code. Missing, skipped, failed or truncated instrumentation fails the job. Synthetic tests of the result parser are not runtime evidence. Debug app retains no INTERNET permission.
+The callback diagnostic now distinguishes harness error (-1), endpoint/argument rejection (0), Java rejection (1), Java acceptance (2). Tests assert actual return from Java; a missing library/lookup failure cannot masquerade as rejection. Positive chain checks use Android's trust manager with a test-only CA; JNI path tests default trust rejection only. Neither is an RDP handshake.
+Run the ARM64 APK and test APK on a dedicated authorized physical Android 29+ tablet (or ARM64 emulator), no real RDP server required:
+```sh
+adb devices
+bash scripts/test-android-runtime.sh SERIAL arm64-v8a path/to/app-debug.apk path/to/app-debug-androidTest.apk build/arm64-device-evidence
+```
+Use matching APKs from the same CI run; enabling USB debugging is optional and must be deliberately authorized by the device owner. Do not install over an existing personal app without consent. Script deliberately selects the serial and does not uninstall or wipe data. Do not submit device identifiers or private logcat to public CI. Linux CI emulator does not demonstrate ARM64 runtime. See [authorized RDP lab plan](RDP-LAB-PLAN.md).
