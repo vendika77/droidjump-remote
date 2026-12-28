@@ -9,6 +9,6 @@ target_include_directories(droidjump_rdp SYSTEM PRIVATE
   "${FREERDP_PREFIX}/include/freerdp3" "${FREERDP_PREFIX}/include/winpr3")
 target_link_libraries(droidjump_rdp PRIVATE
   "${FREERDP_PREFIX}/lib/libfreerdp3.so"
-  "${FREERDP_PREFIX}/lib/libwinpr3.so")
+  "${FREERDP_PREFIX}/lib/libwinpr3.so" log)
 target_compile_options(droidjump_rdp PRIVATE -Wall -Wextra -Werror)
 target_link_options(droidjump_rdp PRIVATE -Wl,--no-undefined)

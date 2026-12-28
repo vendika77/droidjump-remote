@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <android/log.h>
 #include <freerdp/freerdp.h>
 #include <string.h>
 
@@ -52,17 +53,25 @@ Java_io_github_vendika77_droidjump_NativeRdp_nativeProbe(JNIEnv* env, jclass cla
 {
     (void)clazz;
     freerdp* instance = freerdp_new();
-    if (!instance)
+    if (!instance) {
+        __android_log_print(ANDROID_LOG_ERROR, "DroidJumpNative", "freerdp_new failed");
         return NULL;
+    }
     if (!freerdp_context_new(instance)) {
+        __android_log_print(ANDROID_LOG_ERROR, "DroidJumpNative", "freerdp_context_new failed");
         freerdp_free(instance);
         return NULL;
     }
-    const BOOL ok = configure_closed_policy(instance) && policy_self_test(instance);
+    const BOOL configured = configure_closed_policy(instance);
+    const BOOL ok = configured && policy_self_test(instance);
+    if (!ok)
+        __android_log_print(ANDROID_LOG_ERROR, "DroidJumpNative", "Probe policy: configured=%d verified=%d", configured, ok);
     const char* version = freerdp_get_version_string();
     jstring result = NULL;
     if (ok && version && strcmp(version, "3.35.0") == 0)
         result = (*env)->NewStringUTF(env, version);
+    else if (ok)
+        __android_log_print(ANDROID_LOG_ERROR, "DroidJumpNative", "Unexpected FreeRDP version: %s", version ? version : "(null)");
     freerdp_context_free(instance);
     freerdp_free(instance);
     return result;

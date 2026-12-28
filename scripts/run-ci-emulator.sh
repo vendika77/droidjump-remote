@@ -41,7 +41,12 @@ grep -qx droidjump-ci "$out/avds.txt"
 pid=$!
 cleanup() {
   status=$?
-  if [[ "$status" != 0 ]]; then tail -100 "$out/emulator.log" >&2 || true; fi
+  timeout 15 "$adb" -s emulator-5554 logcat -d -s DroidJumpNative AndroidRuntime linker \
+    > "$out/native-logcat.txt" 2>&1 || true
+  if [[ "$status" != 0 ]]; then
+    tail -100 "$out/emulator.log" >&2 || true
+    cat "$out/native-logcat.txt" >&2 || true
+  fi
   timeout 10 "$adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true
   kill "$pid" 2>/dev/null || true
 }

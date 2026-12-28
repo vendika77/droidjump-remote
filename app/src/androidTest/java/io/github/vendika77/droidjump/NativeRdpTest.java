@@ -12,19 +12,26 @@ public final class NativeRdpTest {
     @Test public void localNativeContextAndClosedCertificatePolicy() {
         // Repeated allocation/free tests the actual JNI boundary, not a mock.
         for (int i = 0; i < 3; i++)
-            assertEquals(NativeRdp.EXPECTED_VERSION, NativeRdp.probe());
+            assertEquals(NativeRdp.EXPECTED_VERSION, NativeRdp.probeStrict());
     }
-    @Test public void rejectsMalformedAndUnboundOfflineCallbacks() {
+    @Test public void rejectsMalformedAndUnboundOfflineCallbacks() throws Exception {
         byte[] invalid = { 0x30, 0x00 };
-        assertEquals(1, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
+        assertEquals(1, NativeRdp.certificateDiagnosticStrict(invalid, "example.invalid", 3389,
                 "example.invalid", 3389, 0));
-        assertEquals(0, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
+        assertEquals(0, NativeRdp.certificateDiagnosticStrict(invalid, "example.invalid", 3389,
                 "wrong.invalid", 3389, 0));
-        assertEquals(0, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
+        assertEquals(0, NativeRdp.certificateDiagnosticStrict(invalid, "example.invalid", 3389,
                 "example.invalid", 443, 0));
-        assertEquals(0, NativeRdp.certificateDiagnostic(invalid, "example.invalid", 3389,
+        assertEquals(0, NativeRdp.certificateDiagnosticStrict(invalid, "example.invalid", 3389,
                 "example.invalid", 3389, 0x20));
         assertFalse(AndroidTlsVerifier.verify(invalid, "example.invalid"));
+        var assets = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getContext().getAssets();
+        byte[] pem;
+        try (var in = assets.open("tls/valid.pem")) { pem = read(in); }
+        assertEquals(1, NativeRdp.certificateDiagnosticStrict(pem, "rdp.example.invalid", 3389,
+                "rdp.example.invalid", 3389, 0));
+        assertFalse(NativeRdp.verifyCertificateOffline(pem, "rdp.example.invalid", 3389,
+                "rdp.example.invalid", 3389, 0));
     }
     @Test public void platformTrustRejectsSyntheticCaAndTestTrustAccepts() throws Exception {
         var assets = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
@@ -35,8 +42,7 @@ public final class NativeRdpTest {
         try (var in = assets.open("tls/root.pem")) { root = read(in); }
         String host = "rdp.example.invalid";
         assertFalse(AndroidTlsVerifier.verify(pem, host));
-        assertEquals(1, NativeRdp.certificateDiagnostic(pem, host, 3389, host, 3389, 0));
-        assertFalse(NativeRdp.verifyCertificateOffline(pem, host, 3389, host, 3389, 0));
+
         // Isolated test trust store, not the app's system trust configuration.
         java.security.KeyStore store = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
         store.load(null, null);

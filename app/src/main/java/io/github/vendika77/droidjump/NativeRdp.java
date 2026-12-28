@@ -8,12 +8,17 @@ public final class NativeRdp {
 
     public static String probe() {
         try {
-            System.loadLibrary("droidjump_rdp");
-            String version = nativeProbe();
+            String version = probeStrict();
             return EXPECTED_VERSION.equals(version) ? version : null;
         } catch (LinkageError | SecurityException failure) {
             return null;
         }
+    }
+
+    // Instrumentation uses this to expose actual load/linkage errors rather than null.
+    static String probeStrict() {
+        System.loadLibrary("droidjump_rdp");
+        return nativeProbe();
     }
 
     /** Offline callback harness, not a connection API. The peer identity is simulated by tests. */
@@ -26,11 +31,16 @@ public final class NativeRdp {
     static int certificateDiagnostic(byte[] pem, String expectedHost, int expectedPort,
                                      String peerHost, int peerPort, int flags) {
         try {
-            System.loadLibrary("droidjump_rdp");
-            return nativeVerifyCertificateOffline(pem, expectedHost, expectedPort, peerHost, peerPort, flags);
+            return certificateDiagnosticStrict(pem, expectedHost, expectedPort, peerHost, peerPort, flags);
         } catch (LinkageError | SecurityException failure) {
             return -1;
         }
+    }
+
+    static int certificateDiagnosticStrict(byte[] pem, String expectedHost, int expectedPort,
+                                           String peerHost, int peerPort, int flags) {
+        System.loadLibrary("droidjump_rdp");
+        return nativeVerifyCertificateOffline(pem, expectedHost, expectedPort, peerHost, peerPort, flags);
     }
 
     private static native int nativeVerifyCertificateOffline(byte[] pem, String expectedHost,
