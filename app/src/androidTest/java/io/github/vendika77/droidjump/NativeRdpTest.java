@@ -9,7 +9,10 @@ import static org.junit.Assert.assertTrue;
 
 @RunWith(AndroidJUnit4.class)
 public final class NativeRdpTest {
-    @Test public void localNativeContextAndClosedCertificatePolicy() {
+    @Test public void localNativeContextAndClosedCertificatePolicy() throws Exception {
+        var ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assertEquals(new java.io.File(ctx.getNoBackupFilesDir(), "rdp-engine").getAbsolutePath(),
+                android.system.Os.getenv("HOME"));
         // Repeated allocation/free tests the actual JNI boundary, not a mock.
         for (int i = 0; i < 3; i++)
             assertEquals(NativeRdp.EXPECTED_VERSION, NativeRdp.probeStrict());

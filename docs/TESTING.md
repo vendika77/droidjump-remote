@@ -36,3 +36,6 @@ adb devices
 bash scripts/test-android-runtime.sh SERIAL arm64-v8a path/to/app-debug.apk path/to/app-debug-androidTest.apk build/arm64-device-evidence
 ```
 Use matching APKs from the same CI run; enabling USB debugging is optional and must be deliberately authorized by the device owner. Do not install over an existing personal app without consent. Script deliberately selects the serial and does not uninstall or wipe data. Do not submit device identifiers or private logcat to public CI. Linux CI emulator does not demonstrate ARM64 runtime. See [authorized RDP lab plan](RDP-LAB-PLAN.md).
+
+### Runtime path initialization
+FreeRDP's upstream Android client establishes HOME from app-private files before its context creation; libfreerdp settings require a non-null home path. DroidJump initializes private no-backup HOME and XDG directories at Application startup, mode 0700, and refuses native probe if setup fails. No storage permission, trust override or connect API. Runtime validation is required to confirm this resolves observed freerdp_context_new failure.
