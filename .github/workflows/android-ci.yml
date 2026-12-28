@@ -11,14 +11,16 @@ permissions:
 
 jobs:
   build:
-    name: Build and verify (${{ matrix.abi }})
+    name: Build and verify (${{ matrix.module }}, ${{ matrix.abi }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         abi: [arm64-v8a, x86_64]
+        module: [app, lab]
     env:
       RDP_ABI: ${{ matrix.abi }}
+      RDP_MODULE: ${{ matrix.module }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,16 +62,17 @@ jobs:
       - name: Test runtime evidence parser (synthetic)
         run: python3 scripts/test-runtime-result-parser.py
       - name: Validate Gradle configuration before native compilation
-        run: gradle --no-daemon --stacktrace -PrdpAbi="$RDP_ABI" :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --dry-run
+        run: gradle --no-daemon --stacktrace -PrdpAbi="$RDP_ABI" :"$RDP_MODULE":assembleDebug :"$RDP_MODULE":testDebugUnitTest :"$RDP_MODULE":assembleDebugAndroidTest --dry-run
       - name: Build FreeRDP and JNI from pinned source
-        run: bash scripts/build-native.sh "$RDP_ABI"
+        run: bash scripts/build-native.sh "$RDP_ABI" "$RDP_MODULE"
       - name: Build and test
-        run: gradle --no-daemon --stacktrace -PrdpAbi="$RDP_ABI" :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+        run: gradle --no-daemon --stacktrace -PrdpAbi="$RDP_ABI" :"$RDP_MODULE":assembleDebug :"$RDP_MODULE":testDebugUnitTest :"$RDP_MODULE":assembleDebugAndroidTest
       - name: Verify packaged ABI and real native linkage
         run: |
           source native/freerdp.lock
-          python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk "$RDP_ABI" "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$ANDROID_HOME/build-tools/36.0.0/aapt"
-      - name: Verify TLS JVM test evidence and APK signature
+          python3 scripts/verify-apk.py "$RDP_MODULE/build/outputs/apk/debug/$RDP_MODULE-debug.apk" "$RDP_ABI" "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" "$ANDROID_HOME/build-tools/36.0.0/aapt" "$RDP_MODULE"
+      - name: Verify TLS JVM test evidence
+        if: matrix.module == 'app'
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -81,25 +84,29 @@ jobs:
           assert all(int(suite.attrib.get(key, "0")) == 0 for key in ("failures", "errors", "skipped")), suite.attrib
           print("Verified TLS JVM test evidence:", suite.attrib)
           PY
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/app-debug.apk.sha256
+      - name: Verify APK signature and digest
+        run: |
+          apk="$RDP_MODULE/build/outputs/apk/debug/$RDP_MODULE-debug.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          sha256sum "$apk" | tee "$apk.sha256"
       - name: Upload native provenance and instrumentation APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: droidjump-native-verification-${{ matrix.abi }}
+          name: droidjump-native-verification-${{ matrix.module }}-${{ matrix.abi }}
           path: |
             native/freerdp.lock
-            build/native/${{ matrix.abi }}/libraries.sha256
-            app/build/outputs/apk/androidTest/debug/*.apk
-            app/build/test-results/testDebugUnitTest/*.xml
-            app/build/outputs/apk/debug/app-debug.apk.sha256
+            build/native/${{ matrix.abi }}*/libraries.sha256
+            build/native/${{ matrix.abi }}*/freerdp-lab.patch
+            ${{ matrix.module }}/build/outputs/apk/androidTest/debug/*.apk
+            ${{ matrix.module }}/build/test-results/testDebugUnitTest/*.xml
+            ${{ matrix.module }}/build/outputs/apk/debug/*.apk.sha256
           if-no-files-found: error
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: droidjump-stage2-${{ matrix.abi }}-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: droidjump-${{ matrix.module }}-${{ matrix.abi }}-debug-apk
+          path: ${{ matrix.module }}/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
       - name: Android runtime instrumentation (x86_64 emulator, API 35)
@@ -109,6 +116,6 @@ jobs:
         if: always() && matrix.abi == 'x86_64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: droidjump-android-runtime-evidence-x86_64
+          name: droidjump-android-runtime-evidence-${{ matrix.module }}-x86_64
           path: build/runtime-evidence/
           if-no-files-found: warn

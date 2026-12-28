@@ -7,6 +7,12 @@ abi="${2:?ABI required}"
 app="${3:?App APK required}"
 testapk="${4:?Test APK required}"
 out="${5:?Evidence directory required}"
+module="${6:-app}"
+case "$module" in
+  app) cls=NativeRdpTest; pkg=io.github.vendika77.droidjump.test;;
+  lab) cls=LabSessionTest; pkg=io.github.vendika77.droidjump.lab.test;;
+  *) exit 2;;
+esac
 case "$abi" in arm64-v8a|x86_64) ;; *) exit 2;; esac
 adb_bin="${ANDROID_HOME:?Set ANDROID_HOME}/platform-tools/adb"
 test -x "$adb_bin"
@@ -26,7 +32,7 @@ grep -qx Success "$out/install-app.txt"
 timeout 120 "${adb[@]}" install -r -t "$testapk" | tee "$out/install-test.txt"
 grep -qx Success "$out/install-test.txt"
 timeout 180 "${adb[@]}" shell am instrument -w -r \
-  -e class io.github.vendika77.droidjump.NativeRdpTest \
-  io.github.vendika77.droidjump.test/androidx.test.runner.AndroidJUnitRunner \
+  -e class "io.github.vendika77.droidjump.$cls" \
+  "$pkg/androidx.test.runner.AndroidJUnitRunner" \
   | tee "$out/instrumentation.txt"
-python3 scripts/verify-runtime-result.py "$out/instrumentation.txt" | tee "$out/result.txt"
+python3 scripts/verify-runtime-result.py "$out/instrumentation.txt" "$module" | tee "$out/result.txt"

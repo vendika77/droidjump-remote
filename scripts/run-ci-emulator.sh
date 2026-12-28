@@ -6,6 +6,8 @@ sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
 avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
 emu="$sdk/emulator/emulator"
 adb="$sdk/platform-tools/adb"
+module="${RDP_MODULE:-app}"
+case "$module" in app|lab) ;; *) exit 2;; esac
 out=build/runtime-evidence
 mkdir -p "$out"
 test -c /dev/kvm
@@ -62,5 +64,5 @@ done
 [[ "$booted" == true ]]
 "$adb" -s emulator-5554 shell input keyevent 82
 bash scripts/test-android-runtime.sh emulator-5554 x86_64 \
-  app/build/outputs/apk/debug/app-debug.apk \
-  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out"
+  "$module/build/outputs/apk/debug/$module-debug.apk" \
+  "$module/build/outputs/apk/androidTest/debug/$module-debug-androidTest.apk" "$out" "$module"

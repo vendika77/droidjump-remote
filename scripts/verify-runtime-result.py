@@ -10,6 +10,13 @@ expected = {
     "platformTrustRejectsSyntheticCaAndTestTrustAccepts",
     "appHasNoInternetPermission",
 }
+module = sys.argv[2] if len(sys.argv) == 3 else "app"
+assert module in ("app", "lab")
+class_name = "NativeRdpTest"
+if module == "lab":
+    class_name = "LabSessionTest"
+    expected = {"rejectsUntrustedCertificateBeforeCredSsp", "rejectsTlsOnlyDowngrade",
+                "cancelsAndReleasesSingleAttempt", "timeoutWhileNegotiationStalls", "authorizationRequired"}
 text = Path(sys.argv[1]).read_text()
 starts, passed = Counter(), Counter()
 bundle = {}
@@ -21,7 +28,7 @@ for line in text.splitlines():
     if line.startswith("INSTRUMENTATION_STATUS_CODE: "):
         code = int(line.split(": ", 1)[1])
         assert code in (0, 1), (code, bundle)
-        assert bundle.get("class") == "io.github.vendika77.droidjump.NativeRdpTest", bundle
+        assert bundle.get("class") == "io.github.vendika77.droidjump." + class_name, bundle
         name = bundle.get("test")
         assert name in expected, bundle
         if code == 1:

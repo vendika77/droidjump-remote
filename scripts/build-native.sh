@@ -5,16 +5,18 @@ root="$PWD"
 source native/freerdp.lock
 abi="${1:-arm64-v8a}"
 case "$abi" in arm64-v8a|x86_64) ;; *) echo "Unsupported ABI" >&2; exit 1;; esac
+module="${2:-app}"
+case "$module" in app) lab=OFF; suffix=;; lab) lab=ON; suffix=-lab;; *) exit 1;; esac
 sdk="${ANDROID_HOME:?Set ANDROID_HOME to Android SDK}"
 ndk="$sdk/ndk/$NDK_VERSION"
 cmake="$sdk/cmake/$CMAKE_VERSION/bin/cmake"
 test -x "$cmake"
 test -f "$ndk/build/cmake/android.toolchain.cmake"
 export PATH="$sdk/cmake/$CMAKE_VERSION/bin:$PATH"
-work="$root/build/native/$abi"
+work="$root/build/native/$abi$suffix"
 src="$work/source"
-out="$root/app/build/generated/rdpNative/jniLibs/$abi"
-licenses="$root/app/build/generated/rdpNative/assets/licenses"
+out="$root/$module/build/generated/rdpNative/jniLibs/$abi"
+licenses="$root/$module/build/generated/rdpNative/assets/licenses"
 mkdir -p "$work"
 # Start fresh to avoid reusing unreviewed source or stale shared objects.
 rm -rf "$src" "$work/superbuild" "$work/bridge" "$out" "$licenses"
@@ -26,6 +28,12 @@ test "$(git -C "$src" rev-parse "refs/tags/$FREERDP_TAG")" = "$FREERDP_TAG_OBJEC
 git -C "$src" checkout --detach "$FREERDP_COMMIT"
 test "$(git -C "$src" rev-parse HEAD)" = "$FREERDP_COMMIT"
 test "$(git -C "$src" rev-parse "refs/tags/$FREERDP_TAG^{commit}")" = "$FREERDP_COMMIT"
+if [[ "$lab" == ON ]]; then
+  python3 "$root/scripts/patch-freerdp-lab.py" "$src"
+  git -C "$src" diff --check
+  git -C "$src" diff > "$work/freerdp-lab.patch"
+  cp "$work/freerdp-lab.patch" "$licenses/"
+fi
 # Use upstream Android superbuild: its selected external dependencies use URL_HASH.
 super="$src/client/Android/Studio/freeRDPCore/src/main/cpp"
 prefix="$src/client/Android/Studio/freeRDPCore/src/main/jniLibs/$abi"
@@ -36,7 +44,7 @@ common=(-G Ninja "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmak
   -DWITH_OPENSSL=ON -DWITH_FFMPEG=OFF -DWITH_OPENH264=OFF -DWITH_OPUS=OFF \
   -DWITH_WEBP=OFF -DWITH_JPEG=OFF -DWITH_PNG=OFF -DWITH_CJSON=OFF -DWITH_MEDIACODEC=OFF
 "$cmake" --build "$work/superbuild" --target freerdp --parallel 2
-"$cmake" -S "$root/native" -B "$work/bridge" "${common[@]}" "-DFREERDP_PREFIX=$prefix"
+"$cmake" -S "$root/native" -B "$work/bridge" "${common[@]}" "-DFREERDP_PREFIX=$prefix" "-DDROIDJUMP_LAB=$lab"
 "$cmake" --build "$work/bridge" --parallel 2
 # Shared libraries are produced from source, never downloaded as opaque APK/so.
 for lib in "$prefix"/lib/*.so; do

@@ -5,3 +5,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "DroidJumpRemote"
 include(":app")
+
+include(":lab")

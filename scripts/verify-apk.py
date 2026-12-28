@@ -6,7 +6,9 @@ import sys
 import tempfile
 import zipfile
 
-apk, abi, readelf, aapt = sys.argv[1:]
+apk, abi, readelf, aapt = sys.argv[1:5]
+module = sys.argv[5] if len(sys.argv) == 6 else "app"
+assert module in ("app", "lab")
 machine = {"arm64-v8a": "AArch64", "x86_64": "Advanced Micro Devices X86-64"}[abi]
 system = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",
           "libz.so", "libjnigraphics.so", "libOpenSLES.so", "libaaudio.so",
@@ -32,9 +34,12 @@ with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as temp:
             symbols = command(readelf, "--dyn-syms", "--wide", str(p))
             for symbol in ("nativeProbe", "nativeVerifyCertificateOffline"):
                 assert "Java_io_github_vendika77_droidjump_NativeRdp_" + symbol in symbols, symbol
+            for symbol in ("reserve", "stop", "run"):
+                assert ("Java_io_github_vendika77_droidjump_LabSession_" + symbol in symbols) == (module == "lab"), symbol
     for license in ("FreeRDP.txt", "OpenSSL.txt", "uriparser.txt", "native-provenance.txt"):
         assert f"assets/licenses/{license}" in z.namelist(), license
-    assert not any(n.startswith("assets/tls/") or n.endswith("root.pem") for n in z.namelist()), "Test trust fixture packaged"
+    assert not any(n.startswith("assets/tls/") or n.endswith("root.pem") or n.endswith("fixture.p12.b64") for n in z.namelist()), "Test trust fixture packaged"
+    assert ("assets/licenses/freerdp-lab.patch" in z.namelist()) == (module == "lab")
 permissions = command(aapt, "dump", "permissions", apk)
-assert "android.permission.INTERNET" not in permissions, permissions
-print(f"Verified {len(names)} {abi} ELF libraries, JNI symbol, dependencies and offline manifest.")
+assert ("android.permission.INTERNET" in permissions) == (module == "lab"), permissions
+print(f"Verified {len(names)} {abi} ELF libraries, JNI symbols, dependencies and {module} manifest policy.")
